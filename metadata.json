@@ -1,0 +1,6 @@
+{
+  "name": "FX Breakeven & Multi-Currency Optimizer",
+  "description": "Calculate the exact breakeven point between direct card pay-as-you-go FX spending and pre-converting into a multi-currency balance using live mid-market exchange rates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

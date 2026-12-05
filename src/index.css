@@ -1,0 +1,96 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: #cfd6e0;
+    color: #111622;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #090b0f;
+    color: #eef1f6;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Brushed Banking Platinum card surface (Light Platinum default when not .dark) */
+.platinum-card {
+  background: linear-gradient(150deg, #eceff4 0%, #dde3ec 50%, #cfd7e3 100%);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .platinum-card {
+  background: linear-gradient(155deg, #1b1f27 0%, #13161d 55%, #0e1015 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Clean flat recessed pewter surface */
+.platinum-inset {
+  background-color: #c8d1dd;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+html.dark .platinum-inset {
+  background-color: #0b0d12;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Crisp nested field surface */
+.platinum-field {
+  background-color: #e4e9f0;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+html.dark .platinum-field {
+  background-color: #13161d;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Brushed Rhodium / Platinum shimmer strip */
+.platinum-foil {
+  background: linear-gradient(135deg, #f2f4f8 0%, #dde3ec 50%, #cbd3df 100%);
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(15, 23, 42, 0.12);
+}
+
+html.dark .platinum-foil {
+  background: linear-gradient(135deg, #272c38 0%, #191d25 48%, #12151b 100%);
+  border: 1px solid rgba(226, 232, 240, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
