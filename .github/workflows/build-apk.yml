@@ -471,18 +471,6 @@ jobs:
           path: app/android/app/build/outputs/apk/debug/fxduel-debug.apk
           retention-days: 90
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/main'
-        with:
-          tag_name: v${{ github.run_number }}
-          name: FX Duel APK v${{ github.run_number }}
-          body: |
-            ## 📱 FX Duel v${{ github.run_number }}
-            - Automated build from commit ${{ github.sha }}
-          files: app/android/app/build/outputs/apk/debug/fxduel-debug.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Send Email Notification via Resend
         if: always()
