@@ -90,3 +90,26 @@ test('computes country infographic stats in USD and hold currency, highlighting 
   );
   assert.equal(sortedBySavings[sortedBySavings.length - 1].currencyCode, 'IDR');
 });
+
+test('COUNTRY_COST_PROFILES covers every sovereign world currency up to ZWL Zimbabwe', async () => {
+  const { WORLD_CURRENCIES } = await import('../data/worldCurrencies');
+  const { COUNTRY_COST_PROFILE_MAP } = await import('../data/countryCostData');
+
+  assert.equal(COUNTRY_COST_PROFILES.length, WORLD_CURRENCIES.length);
+  assert.ok(COUNTRY_COST_PROFILES.length >= 149);
+
+  const zwl = COUNTRY_COST_PROFILE_MAP['ZWL'];
+  assert.ok(zwl);
+  assert.equal(zwl.countryName, 'Zimbabwe');
+  assert.equal(zwl.status, 'warning');
+
+  const zwlStats = computeCountryInfographicStats(zwl, { USD: 1, ZWL: 13.8 }, 'USD');
+  assert.ok(zwlStats.monthlyWageLocal > 0);
+  assert.ok(zwlStats.rentPercent > 0);
+  assert.equal(zwlStats.isDeficit, true);
+
+  // Legacy/redenominated live rate (~65,000 ZWL per USD) rescales cleanly instead of showing $0.07 USD
+  const zwlLegacyStats = computeCountryInfographicStats(zwl, { USD: 1, ZWL: 65000 }, 'USD');
+  assert.ok(zwlLegacyStats.monthlyWageUsd > 150 && zwlLegacyStats.monthlyWageUsd < 230);
+  assert.equal(zwlLegacyStats.isDeficit, true);
+});

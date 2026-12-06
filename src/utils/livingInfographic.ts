@@ -272,31 +272,44 @@ export function computeCountryInfographicStats(
       ? usdRates[hold]
       : FALLBACK_USD_RATES[hold] ?? 1;
 
+  const fallbackPerUsd = FALLBACK_USD_RATES[code];
+  const divergenceRatio =
+    fallbackPerUsd && fallbackPerUsd > 0 ? ratePerUsd / fallbackPerUsd : 1;
+  const localScale =
+    divergenceRatio >= 4 || divergenceRatio <= 0.25 ? divergenceRatio : 1;
+
+  const monthlyWageLocal = Math.round(profile.monthlyWageLocal * localScale);
+  const monthlyRentLocal = Math.round(profile.monthlyRentLocal * localScale);
+  const monthlyDailyNeedsLocal = Math.round(
+    profile.monthlyDailyNeedsLocal * localScale,
+  );
+
   const localToUsd = 1 / ratePerUsd;
   const localToHold = holdPerUsd / ratePerUsd;
 
   const monthlySavingsLocal =
-    profile.monthlyWageLocal -
-    profile.monthlyRentLocal -
-    profile.monthlyDailyNeedsLocal;
+    monthlyWageLocal - monthlyRentLocal - monthlyDailyNeedsLocal;
 
-  const safeWage = Math.max(profile.monthlyWageLocal, 1);
-  const rentPercent = (profile.monthlyRentLocal / safeWage) * 100;
-  const needsPercent = (profile.monthlyDailyNeedsLocal / safeWage) * 100;
+  const safeWage = Math.max(monthlyWageLocal, 1);
+  const rentPercent = (monthlyRentLocal / safeWage) * 100;
+  const needsPercent = (monthlyDailyNeedsLocal / safeWage) * 100;
   const savingsPercent = (monthlySavingsLocal / safeWage) * 100;
 
   return {
     ...profile,
+    monthlyWageLocal,
+    monthlyRentLocal,
+    monthlyDailyNeedsLocal,
     ratePerUsd,
     usdValuePerLocalUnit: localToUsd,
     monthlySavingsLocal,
-    monthlyWageUsd: profile.monthlyWageLocal * localToUsd,
-    monthlyRentUsd: profile.monthlyRentLocal * localToUsd,
-    monthlyDailyNeedsUsd: profile.monthlyDailyNeedsLocal * localToUsd,
+    monthlyWageUsd: monthlyWageLocal * localToUsd,
+    monthlyRentUsd: monthlyRentLocal * localToUsd,
+    monthlyDailyNeedsUsd: monthlyDailyNeedsLocal * localToUsd,
     monthlySavingsUsd: monthlySavingsLocal * localToUsd,
-    monthlyWageHold: profile.monthlyWageLocal * localToHold,
-    monthlyRentHold: profile.monthlyRentLocal * localToHold,
-    monthlyDailyNeedsHold: profile.monthlyDailyNeedsLocal * localToHold,
+    monthlyWageHold: monthlyWageLocal * localToHold,
+    monthlyRentHold: monthlyRentLocal * localToHold,
+    monthlyDailyNeedsHold: monthlyDailyNeedsLocal * localToHold,
     monthlySavingsHold: monthlySavingsLocal * localToHold,
     rentPercent,
     needsPercent,

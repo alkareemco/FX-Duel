@@ -6,6 +6,9 @@ import { CurrencyFlag } from './CurrencyFlag';
 interface LiveMoversPanelProps {
   movers: DailyMoversResult | null;
   isLoading: boolean;
+  autoRefresh: boolean;
+  lastUpdatedAt: string | null;
+  onToggleAutoRefresh: () => void;
   onRefresh: () => void;
   onSelectTargetCurrency: (code: CurrencyCode) => void;
 }
@@ -13,9 +16,21 @@ interface LiveMoversPanelProps {
 export function LiveMoversPanel({
   movers,
   isLoading,
+  autoRefresh,
+  lastUpdatedAt,
+  onToggleAutoRefresh,
   onRefresh,
   onSelectTargetCurrency,
 }: LiveMoversPanelProps) {
+  const formattedClock = lastUpdatedAt
+    ? new Date(lastUpdatedAt).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      })
+    : null;
+
   return (
     <section
       aria-labelledby="daily-movers-heading"
@@ -30,6 +45,11 @@ export function LiveMoversPanel({
                 {movers.previousDate} — {movers.latestDate}
               </span>
             )}
+            {formattedClock && (
+              <span className="font-mono-tabular text-[#007FA3] dark:text-[#22C3E6]">
+                Update {formattedClock}
+              </span>
+            )}
           </div>
           <h2
             id="daily-movers-heading"
@@ -39,18 +59,41 @@ export function LiveMoversPanel({
           </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="platinum-inset inline-flex items-center gap-1.5 self-start whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-900/30 disabled:opacity-60 dark:text-zinc-200 dark:hover:border-white/25 sm:self-auto"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          {isLoading ? 'Memuat' : 'Refresh'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoRefresh}
+            data-testid="hot-auto-refresh-toggle"
+            onClick={onToggleAutoRefresh}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              autoRefresh
+                ? 'border-emerald-600/60 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/60 dark:text-emerald-300'
+                : 'platinum-inset text-slate-600 dark:text-zinc-400'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'
+              }`}
+              aria-hidden="true"
+            />
+            {autoRefresh ? 'Live 15d' : 'Jeda'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="platinum-inset inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-900/30 disabled:opacity-60 dark:text-zinc-200 dark:hover:border-white/25"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            {isLoading ? 'Memuat' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       {isLoading && !movers ? (

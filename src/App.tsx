@@ -32,6 +32,13 @@ import {
   calculateFxBreakeven,
   calibrateDynamicFeeFromQuotes,
 } from './utils/fxCalculations';
+import {
+  loadSavedAppState,
+  pushRecentCheck,
+  saveAppState,
+  type PersistedAppState,
+  type RecentCheckEntry,
+} from './utils/persistence';
 import type { WiseMechanismResult } from './utils/wiseMechanism';
 
 const DEFAULT_TEMPLATE = BANK_TEMPLATES[0];
@@ -64,22 +71,37 @@ function buildInitialInput(): FxCalculatorInput {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [activeTab, setActiveTab] = useState<AppTabId>('duel');
-  const [input, setInput] = useState<FxCalculatorInput>(buildInitialInput);
+  const [initialSaved] = useState<PersistedAppState>(() =>
+    loadSavedAppState(buildInitialInput(), DEFAULT_TEMPLATE),
+  );
+  const [theme, setTheme] = useState<'dark' | 'light'>(initialSaved.theme);
+  const [activeTab, setActiveTab] = useState<AppTabId>(initialSaved.activeTab);
+  const [input, setInput] = useState<FxCalculatorInput>(initialSaved.input);
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(
-    DEFAULT_TEMPLATE.id,
+    initialSaved.activeTemplateId,
   );
   const [usdRates, setUsdRates] = useState<Record<string, number>>(FALLBACK_USD_RATES);
   const [liveSnapshot, setLiveSnapshot] = useState<LiveRateSnapshot | null>(null);
   const [isLoadingRate, setIsLoadingRate] = useState<boolean>(false);
   const [rateRefreshTick, setRateRefreshTick] = useState<number>(0);
 
-  const [manualRateEnabled, setManualRateEnabled] = useState<boolean>(false);
-  const [manualRateValue, setManualRateValue] = useState<number>(0.1952);
+  const [manualRateEnabled, setManualRateEnabled] = useState<boolean>(
+    initialSaved.manualRateEnabled,
+  );
+  const [manualRateValue, setManualRateValue] = useState<number>(
+    initialSaved.manualRateValue,
+  );
+  const [recentChecks, setRecentChecks] = useState<RecentCheckEntry[]>(
+    initialSaved.recentChecks,
+  );
 
   const [movers, setMovers] = useState<DailyMoversResult | null>(null);
+  const [hotUsdRates, setHotUsdRates] =
+    useState<Record<string, number>>(FALLBACK_USD_RATES);
+  const [hotLastUpdated, setHotLastUpdated] = useState<string | null>(null);
+  const [hotAutoRefresh, setHotAutoRefresh] = useState<boolean>(true);
   const [isLoadingMovers, setIsLoadingMovers] = useState<boolean>(true);
+  const [isRefreshingHot, setIsRefreshingHot] = useState<boolean>(false);
   const [moversRefreshTick, setMoversRefreshTick] = useState<number>(0);
 
   const [wiseMechanism, setWiseMechanism] = useState<WiseMechanismResult | null>(null);
@@ -93,13 +115,37 @@ export default function App() {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
-  // Fetch all 155+ world currency rates vs USD
+  // Persist user preferences, active corridor, and recent check history
+  useEffect(() => {
+    saveAppState({
+      version: 1,
+      theme,
+      activeTab,
+      activeTemplateId,
+      manualRateEnabled,
+      manualRateValue,
+      input,
+      recentChecks,
+    });
+  }, [
+    theme,
+    activeTab,
+    activeTemplateId,
+    manualRateEnabled,
+    manualRateValue,
+    input,
+    recentChecks,
+  ]);
+
+  // Fetch all 156 world currency rates vs USD for Duel/Tier/Hidup
   useEffect(() => {
     let cancelled = false;
     fetchAllUsdRates({ forceRefresh: rateRefreshTick > 0 })
       .then((snap) => {
         if (!cancelled) {
           setUsdRates(snap.rates);
+          setHotUsdRates(snap.rates);
+          setHotLastUpdated((prev) => prev ?? snap.fetchedAt);
         }
       })
       .catch(() => {
@@ -110,7 +156,7 @@ export default function App() {
     };
   }, [rateRefreshTick]);
 
-  // Fetch live pair mid-market rate whenever source/target changes
+  // Fetch live pair mid-market rate whenever source/target changes in Duel
   useEffect(() => {
     let cancelled = false;
     setIsLoadingRate(true);
@@ -145,26 +191,55 @@ export default function App() {
     manualRateEnabled,
   ]);
 
-  // Fetch real daily FX movers (top gainers & drops vs USD)
+  // Independent real-time Hot refresh loop (never touches Duel calculator state)
   useEffect(() => {
     let cancelled = false;
-    setIsLoadingMovers(true);
-    fetchDailyFxMovers({ forceRefresh: moversRefreshTick > 0 })
-      .then((res) => {
-        if (!cancelled) {
-          setMovers(res);
+
+    const runHotRefresh = (forceRefresh: boolean, isInitial: boolean) => {
+      if (isInitial) {
+        setIsLoadingMovers(true);
+      } else {
+        setIsRefreshingHot(true);
+      }
+
+      Promise.all([
+        fetchDailyFxMovers({ forceRefresh }),
+        fetchAllUsdRates({ forceRefresh }),
+      ])
+        .then(([moversRes, usdSnap]) => {
+          if (cancelled) return;
+          if (moversRes) {
+            setMovers(moversRes);
+          }
+          setHotUsdRates(usdSnap.rates);
+          setHotLastUpdated(new Date().toISOString());
           setIsLoadingMovers(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
+          setIsRefreshingHot(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
           setIsLoadingMovers(false);
-        }
-      });
+          setIsRefreshingHot(false);
+        });
+    };
+
+    runHotRefresh(moversRefreshTick > 0, movers === null);
+
+    if (!hotAutoRefresh) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      runHotRefresh(true, false);
+    }, 15_000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
     };
-  }, [moversRefreshTick]);
+  }, [moversRefreshTick, hotAutoRefresh]);
 
   const isWiseLiveActive =
     input.optionB.feeMode === 'dynamic' &&
@@ -182,6 +257,7 @@ export default function App() {
     const controller = new AbortController();
     const targetAmt =
       input.plannedSpendTarget > 0 ? input.plannedSpendTarget : 1000;
+    const approxSourcePerUsd = usdRates[src] ?? 1;
     const approxTargetPerUsd = usdRates[tgt] ?? 1;
 
     const corridorChanged =
@@ -202,6 +278,7 @@ export default function App() {
         sourceCurrency: src,
         targetCurrency: tgt,
         targetAmount: targetAmt,
+        approxSourcePerUsd,
         approxTargetPerUsd,
         payInGroup: activeWisePayIn,
         signal: controller.signal,
@@ -283,6 +360,39 @@ export default function App() {
     () => calculateFxBreakeven(effectiveInput),
     [effectiveInput],
   );
+
+  // Remember recent checks automatically as user explores corridors/amounts in Duel
+  useEffect(() => {
+    if (activeTab !== 'duel') return;
+    if (
+      input.sourceCurrency.toUpperCase() === input.targetCurrency.toUpperCase()
+    ) {
+      return;
+    }
+    const feeMode = effectiveInput.optionB.feeMode ?? 'flat';
+    const timer = window.setTimeout(() => {
+      setRecentChecks((prev) =>
+        pushRecentCheck(prev, {
+          sourceCurrency: input.sourceCurrency,
+          targetCurrency: input.targetCurrency,
+          plannedSpendTarget: input.plannedSpendTarget,
+          feeMode,
+          winner: result.simulation.winner,
+          savingsSource: result.simulation.savingsSource,
+        }),
+      );
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTab,
+    input.sourceCurrency,
+    input.targetCurrency,
+    input.plannedSpendTarget,
+    effectiveInput.optionB.feeMode,
+    result.simulation.winner,
+    result.simulation.savingsSource,
+  ]);
 
   const handleSelectTemplate = useCallback(
     (templateId: string) => {
@@ -397,6 +507,40 @@ export default function App() {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleSelectRecentCheck = useCallback(
+    (entry: RecentCheckEntry) => {
+      const src = entry.sourceCurrency.toUpperCase();
+      const tgt = entry.targetCurrency.toUpperCase();
+      setActiveTemplateId(null);
+      setManualRateEnabled(false);
+      const nextRate = getCrossRateFallback(src, tgt, usdRates);
+      setInput((prev) => {
+        const isAuto = prev.optionA.autoInterchange !== false;
+        const tier = prev.optionA.cardTier ?? 'credit';
+        const sector = prev.optionA.merchantSector ?? 'retail';
+        const bench = isAuto
+          ? resolveCardBenchmark(src, tgt, tier, sector)
+          : null;
+        return {
+          ...prev,
+          sourceCurrency: src,
+          targetCurrency: tgt,
+          sourceToTargetRate: nextRate,
+          plannedSpendTarget: entry.plannedSpendTarget,
+          optionA: bench
+            ? { ...prev.optionA, networkSpreadPercent: bench.spreadPercent }
+            : prev.optionA,
+          optionB: {
+            ...prev.optionB,
+            feeMode: entry.feeMode,
+          },
+        };
+      });
+      setActiveTab('duel');
+    },
+    [usdRates],
+  );
 
   const handleCopySummary = useCallback(async () => {
     const provider = manualRateEnabled
@@ -521,9 +665,9 @@ export default function App() {
         {/* Front Floating Hot Desk */}
         <FloatingHotDesk
           movers={movers}
-          sourceCurrency={effectiveInput.sourceCurrency}
-          targetCurrency={effectiveInput.targetCurrency}
-          sourceToTargetRate={effectiveInput.sourceToTargetRate}
+          hotUsdRates={hotUsdRates}
+          hotUpdatedAt={hotLastUpdated}
+          isRefreshingHot={isRefreshingHot}
           onJumpToTab={handleSwitchTab}
           onSelectMoverCurrency={handleSelectTargetFromMarket}
         />
@@ -557,6 +701,8 @@ export default function App() {
             wiseMechanism={wiseMechanism}
             isLoadingWise={isLoadingWise}
             wiseError={wiseError}
+            recentChecks={recentChecks}
+            onSelectRecentCheck={handleSelectRecentCheck}
           />
         )}
 
@@ -564,6 +710,9 @@ export default function App() {
           <LiveMoversPanel
             movers={movers}
             isLoading={isLoadingMovers}
+            autoRefresh={hotAutoRefresh}
+            lastUpdatedAt={hotLastUpdated}
+            onToggleAutoRefresh={() => setHotAutoRefresh((prev) => !prev)}
             onRefresh={() => setMoversRefreshTick((t) => t + 1)}
             onSelectTargetCurrency={handleSelectTargetFromMarket}
           />

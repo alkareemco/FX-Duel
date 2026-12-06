@@ -397,3 +397,225 @@ export function decomposeWiseQuotes(params: {
     volumeDiscountActive,
   };
 }
+
+interface LocalWiseCorridorProfile {
+  payInCode: string;
+  payInLabel: string;
+  payInFixedUsd: number;
+  wiseFixedUsd: number;
+  variableSpreadPercent: number;
+  cardVariablePercent: number;
+  cardMaxUsd: number;
+  delivery: string;
+}
+
+const LOCAL_WISE_SOURCE_PROFILES: Record<string, LocalWiseCorridorProfile> = {
+  USD: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 6.11,
+    wiseFixedUsd: 1.79,
+    variableSpreadPercent: 0.28,
+    cardVariablePercent: 1.85,
+    cardMaxUsd: 2000,
+    delivery: '1-2 hari kerja',
+  },
+  HKD: {
+    payInCode: 'HK_FPS_ID',
+    payInLabel: 'FPS HK',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 1.08,
+    variableSpreadPercent: 0.39,
+    cardVariablePercent: 4.12,
+    cardMaxUsd: 5000,
+    delivery: 'hitungan detik',
+  },
+  SGD: {
+    payInCode: 'PAYNOW',
+    payInLabel: 'PayNow SG',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 0.95,
+    variableSpreadPercent: 0.36,
+    cardVariablePercent: 2.15,
+    cardMaxUsd: 5000,
+    delivery: 'hitungan detik',
+  },
+  EUR: {
+    payInCode: 'PISP',
+    payInLabel: 'Instant Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 0.92,
+    variableSpreadPercent: 0.33,
+    cardVariablePercent: 1.65,
+    cardMaxUsd: 5000,
+    delivery: 'hitungan detik',
+  },
+  GBP: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 0.85,
+    variableSpreadPercent: 0.33,
+    cardVariablePercent: 1.7,
+    cardMaxUsd: 5000,
+    delivery: 'hitungan detik',
+  },
+  AUD: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'PayID / Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 1.05,
+    variableSpreadPercent: 0.38,
+    cardVariablePercent: 1.9,
+    cardMaxUsd: 5000,
+    delivery: 'hitungan menit',
+  },
+  IDR: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 1.95,
+    variableSpreadPercent: 0.57,
+    cardVariablePercent: 0,
+    cardMaxUsd: 0,
+    delivery: '1 hari kerja',
+  },
+  JPY: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 1.25,
+    variableSpreadPercent: 0.44,
+    cardVariablePercent: 3.1,
+    cardMaxUsd: 3000,
+    delivery: 'hitungan jam',
+  },
+  CHF: {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 0,
+    wiseFixedUsd: 1.15,
+    variableSpreadPercent: 0.34,
+    cardVariablePercent: 2.0,
+    cardMaxUsd: 4000,
+    delivery: 'hitungan jam',
+  },
+};
+
+export function buildLocalWiseScheduleFallback(params: {
+  sourceCurrency: string;
+  targetCurrency: string;
+  targetAmount: number;
+  sourcePerUsd: number;
+  targetPerUsd: number;
+  payInGroup: WisePayInGroup;
+}): WiseMechanismResult {
+  const src = params.sourceCurrency.trim().toUpperCase();
+  const tgt = params.targetCurrency.trim().toUpperCase();
+  const safeSrcPerUsd = params.sourcePerUsd > 0 ? params.sourcePerUsd : 1;
+  const safeTgtPerUsd = params.targetPerUsd > 0 ? params.targetPerUsd : 1;
+  const rate = safeTgtPerUsd / safeSrcPerUsd;
+  const safeAmount = params.targetAmount > 0 ? params.targetAmount : 1000;
+  const principalSource = safeAmount / rate;
+  const principalUsd = principalSource / safeSrcPerUsd;
+
+  const base = LOCAL_WISE_SOURCE_PROFILES[src] ?? {
+    payInCode: 'BANK_TRANSFER',
+    payInLabel: 'Transfer Bank',
+    payInFixedUsd: 0.8,
+    wiseFixedUsd: 1.45,
+    variableSpreadPercent: 0.48,
+    cardVariablePercent: 2.25,
+    cardMaxUsd: 2500,
+    delivery: '1 hari kerja',
+  };
+
+  const hasCardAlternative =
+    base.cardMaxUsd > 0 && principalUsd <= base.cardMaxUsd && base.cardVariablePercent > 0;
+
+  if (params.payInGroup === 'card' && !hasCardAlternative) {
+    return {
+      supported: false,
+      source: 'fallback_estimate',
+      sourceCurrency: src,
+      targetCurrency: tgt,
+      payInGroup: 'card',
+      payInCode: 'CARD',
+      payInLabel: 'Kartu Debit',
+      wiseRate: rate,
+      fixedFeeB: 0,
+      convertSpreadPercent: base.variableSpreadPercent,
+      fixedPayInSource: 0,
+      fixedWiseSource: 0,
+      activeSpendTarget: safeAmount,
+      activeQuoteTotalFeeSource: 0,
+      activeQuoteEffectivePercent: base.variableSpreadPercent,
+      estimatedDelivery: '',
+      hasCardAlternative: false,
+      cardQuoteTotalFeeSource: null,
+      lowAnchorTarget: 300 * safeTgtPerUsd,
+      lowAnchorFeeSource: 0,
+      highAnchorTarget: 3500 * safeTgtPerUsd,
+      highAnchorFeeSource: 0,
+      volumeDiscountActive: false,
+      errorMessage: 'Kartu tidak tersedia di nominal ini pada Wise (pakai Transfer Bank).',
+    };
+  }
+
+  const fixedWiseSource = Number((base.wiseFixedUsd * safeSrcPerUsd).toFixed(2));
+  const fixedPayInSource =
+    params.payInGroup === 'card'
+      ? 0
+      : Number((base.payInFixedUsd * safeSrcPerUsd).toFixed(2));
+  const fixedFeeB = Number((fixedPayInSource + fixedWiseSource).toFixed(2));
+
+  const rawSpread =
+    params.payInGroup === 'card' ? base.cardVariablePercent : base.variableSpreadPercent;
+  const volumeDiscountActive = params.payInGroup === 'bank' && principalUsd >= 25_000;
+  const finalSpread = volumeDiscountActive
+    ? Number(Math.max(0.18, rawSpread * 0.78).toFixed(4))
+    : rawSpread;
+
+  const activeTotalFee = Number(
+    (fixedFeeB + (principalSource * finalSpread) / 100).toFixed(2),
+  );
+  const activeEffectivePct =
+    principalSource > 0
+      ? Number(((activeTotalFee / principalSource) * 100).toFixed(4))
+      : finalSpread;
+
+  return {
+    supported: true,
+    source: 'fallback_estimate',
+    sourceCurrency: src,
+    targetCurrency: tgt,
+    payInGroup: params.payInGroup,
+    payInCode: params.payInGroup === 'card' ? 'CARD' : base.payInCode,
+    payInLabel:
+      params.payInGroup === 'card'
+        ? 'Kartu Debit (Est. Lokal)'
+        : `${base.payInLabel} (Est. Lokal)`,
+    wiseRate: rate,
+    fixedFeeB,
+    convertSpreadPercent: finalSpread,
+    fixedPayInSource,
+    fixedWiseSource,
+    activeSpendTarget: safeAmount,
+    activeQuoteTotalFeeSource: activeTotalFee,
+    activeQuoteEffectivePercent: activeEffectivePct,
+    estimatedDelivery: base.delivery,
+    hasCardAlternative,
+    cardQuoteTotalFeeSource: hasCardAlternative
+      ? Number((fixedWiseSource + (principalSource * base.cardVariablePercent) / 100).toFixed(2))
+      : null,
+    lowAnchorTarget: Math.round(300 * safeTgtPerUsd),
+    lowAnchorFeeSource: Number(
+      (fixedFeeB + ((300 * safeSrcPerUsd * finalSpread) / 100)).toFixed(2),
+    ),
+    highAnchorTarget: Math.round(3500 * safeTgtPerUsd),
+    highAnchorFeeSource: Number(
+      (fixedFeeB + ((3500 * safeSrcPerUsd * finalSpread) / 100)).toFixed(2),
+    ),
+    volumeDiscountActive,
+  };
+}

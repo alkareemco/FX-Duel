@@ -20,6 +20,7 @@ import {
 } from '../utils/currencies';
 import { calibrateDynamicFeeFromQuotes } from '../utils/fxCalculations';
 import { getDynamicDuelNarrative } from '../utils/livingInfographic';
+import type { RecentCheckEntry } from '../utils/persistence';
 import type { WiseMechanismResult } from '../utils/wiseMechanism';
 import { CardInterchangeModal } from './CardInterchangeModal';
 import { CurrencyFlag } from './CurrencyFlag';
@@ -46,6 +47,8 @@ interface FxDuelPanelProps {
   wiseMechanism: WiseMechanismResult | null;
   isLoadingWise: boolean;
   wiseError: string | null;
+  recentChecks: RecentCheckEntry[];
+  onSelectRecentCheck: (entry: RecentCheckEntry) => void;
 }
 
 export function FxDuelPanel({
@@ -68,6 +71,8 @@ export function FxDuelPanel({
   wiseMechanism,
   isLoadingWise,
   wiseError,
+  recentChecks,
+  onSelectRecentCheck,
 }: FxDuelPanelProps) {
   const [isInterchangeModalOpen, setIsInterchangeModalOpen] = useState(false);
 
@@ -462,26 +467,72 @@ export function FxDuelPanel({
         </div>
       </div>
 
-      {/* Bank Preset Strip */}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {BANK_TEMPLATES.map((tpl) => {
-          const isActive = activeTemplateId === tpl.id;
-          return (
-            <button
-              key={tpl.id}
-              type="button"
-              onClick={() => onSelectTemplate(tpl.id)}
-              title={tpl.description}
-              className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                isActive
-                  ? 'border-[#007FA3]/70 bg-[#00ADD8]/15 text-[#006988] dark:border-[#22C3E6]/70 dark:bg-[#00ADD8]/15 dark:text-[#5CE1FF]'
-                  : 'platinum-inset text-slate-700 hover:border-slate-900/30 hover:text-slate-950 dark:text-zinc-300 dark:hover:border-white/25 dark:hover:text-zinc-100'
-              }`}
-            >
-              {tpl.title}
-            </button>
-          );
-        })}
+      {/* Bank Preset Strip + Recent Check Memory */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {BANK_TEMPLATES.map((tpl) => {
+            const isActive = activeTemplateId === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => onSelectTemplate(tpl.id)}
+                title={tpl.description}
+                className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? 'border-[#007FA3]/70 bg-[#00ADD8]/15 text-[#006988] dark:border-[#22C3E6]/70 dark:bg-[#00ADD8]/15 dark:text-[#5CE1FF]'
+                    : 'platinum-inset text-slate-700 hover:border-slate-900/30 hover:text-slate-950 dark:text-zinc-300 dark:hover:border-white/25 dark:hover:text-zinc-100'
+                }`}
+              >
+                {tpl.title}
+              </button>
+            );
+          })}
+        </div>
+
+        {recentChecks.length > 0 && (
+          <div
+            data-testid="recent-checks-bar"
+            className="flex flex-wrap items-center gap-1"
+          >
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              Terakhir
+            </span>
+            {recentChecks.slice(0, 3).map((item, idx) => {
+              const isCurrent =
+                item.sourceCurrency === input.sourceCurrency.toUpperCase() &&
+                item.targetCurrency === input.targetCurrency.toUpperCase() &&
+                item.feeMode === (input.optionB.feeMode ?? 'flat');
+              const compactSpend =
+                item.plannedSpendTarget >= 1_000_000
+                  ? `${Number((item.plannedSpendTarget / 1_000_000).toFixed(1))}M`
+                  : item.plannedSpendTarget >= 1000
+                    ? `${Number((item.plannedSpendTarget / 1000).toFixed(1))}K`
+                    : `${Math.round(item.plannedSpendTarget)}`;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`recent-check-${idx}`}
+                  onClick={() => onSelectRecentCheck(item)}
+                  title={`Lanjutkan cek ${item.sourceCurrency} ke ${item.targetCurrency} (${item.plannedSpendTarget.toLocaleString('en-US')} ${item.targetCurrency})`}
+                  className={`font-mono-tabular inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                    isCurrent
+                      ? 'border-emerald-600/60 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/50 dark:text-emerald-300'
+                      : 'platinum-field text-slate-700 hover:border-[#007FA3]/50 hover:text-[#007FA3] dark:text-zinc-300 dark:hover:border-[#22C3E6]/50 dark:hover:text-[#22C3E6]'
+                  }`}
+                >
+                  <span>
+                    {item.sourceCurrency}→{item.targetCurrency}
+                  </span>
+                  <span className="text-slate-500 dark:text-zinc-400">
+                    {compactSpend}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Currency Pair + Manual Rate Row */}

@@ -1,26 +1,106 @@
 import { ArrowDownRight, ArrowUpRight, Flame } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CurrencyCode, DailyMoversResult } from '../types/fx';
-import { formatExchangeRate } from '../utils/currencies';
+import { FALLBACK_USD_RATES, formatExchangeRate } from '../utils/currencies';
 import { CurrencyFlag } from './CurrencyFlag';
 import type { AppTabId } from './FloatingBottomDock';
 
 interface FloatingHotDeskProps {
   movers: DailyMoversResult | null;
-  sourceCurrency: CurrencyCode;
-  targetCurrency: CurrencyCode;
-  sourceToTargetRate: number;
+  hotUsdRates: Record<string, number>;
+  hotUpdatedAt: string | null;
+  isRefreshingHot: boolean;
   onJumpToTab: (tab: AppTabId) => void;
   onSelectMoverCurrency: (code: CurrencyCode) => void;
 }
 
+const WATCH_CODES: CurrencyCode[] = [
+  'CHF',
+  'EUR',
+  'GBP',
+  'JPY',
+  'SGD',
+  'AUD',
+  'IDR',
+  'CNY',
+  'ZWL',
+];
+
+function formatHotClock(iso: string | null): string {
+  if (!iso) return 'Live';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Live';
+  return d.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+}
+
 export function FloatingHotDesk({
   movers,
-  sourceCurrency,
-  targetCurrency,
-  sourceToTargetRate,
+  hotUsdRates,
+  hotUpdatedAt,
+  isRefreshingHot,
   onJumpToTab,
   onSelectMoverCurrency,
 }: FloatingHotDeskProps) {
+  const [tickerIndex, setTickerIndex] = useState(0);
+
+  const tickerItems = useMemo(() => {
+    const items: Array<{ code: CurrencyCode; ratePerUsd: number; pct?: number }> = [];
+    const seen = new Set<string>();
+
+    if (movers) {
+      for (const r of movers.topRisers.slice(0, 3)) {
+        if (!seen.has(r.code)) {
+          seen.add(r.code);
+          items.push({
+            code: r.code,
+            ratePerUsd: hotUsdRates[r.code] ?? r.ratePerUsd,
+            pct: r.usdValueChangePercent,
+          });
+        }
+      }
+      for (const f of movers.topFallers.slice(0, 3)) {
+        if (!seen.has(f.code)) {
+          seen.add(f.code);
+          items.push({
+            code: f.code,
+            ratePerUsd: hotUsdRates[f.code] ?? f.ratePerUsd,
+            pct: f.usdValueChangePercent,
+          });
+        }
+      }
+    }
+
+    for (const code of WATCH_CODES) {
+      if (!seen.has(code)) {
+        seen.add(code);
+        items.push({
+          code,
+          ratePerUsd: hotUsdRates[code] ?? FALLBACK_USD_RATES[code] ?? 1,
+        });
+      }
+    }
+
+    return items;
+  }, [movers, hotUsdRates]);
+
+  useEffect(() => {
+    if (tickerItems.length <= 1) return;
+    const id = window.setInterval(() => {
+      setTickerIndex((prev) => (prev + 1) % tickerItems.length);
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [tickerItems.length]);
+
+  const activeTicker = tickerItems[tickerIndex % Math.max(1, tickerItems.length)] ?? {
+    code: 'CHF',
+    ratePerUsd: hotUsdRates['CHF'] ?? 0.88,
+  };
+
   const topFaller = movers?.topFallers[0] ?? null;
   const topRiser = movers?.topRisers[0] ?? null;
 
@@ -36,16 +116,50 @@ export function FloatingHotDesk({
             <Flame className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="font-bold text-slate-900 dark:text-zinc-100">Hot</span>
-            <div className="flex items-center gap-1.5 font-mono-tabular font-semibold text-slate-800 dark:text-zinc-200">
-              <CurrencyFlag code={sourceCurrency} size="sm" />
-              <span>1 {sourceCurrency}</span>
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-zinc-100">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isRefreshingHot
+                    ? 'animate-ping bg-[#00ADD8]'
+                    : 'bg-emerald-500'
+                }`}
+                aria-hidden="true"
+              />
+              Hot
+            </span>
+            <button
+              type="button"
+              data-testid="hot-live-ticker"
+              onClick={() => onSelectMoverCurrency(activeTicker.code)}
+              title={`Klik untuk Duel ke ${activeTicker.code}`}
+              className="flex items-center gap-1.5 font-mono-tabular font-semibold text-slate-800 transition-colors hover:text-[#007FA3] dark:text-zinc-200 dark:hover:text-[#22C3E6]"
+            >
+              <CurrencyFlag code="USD" size="sm" />
+              <span>1 USD</span>
               <span className="text-slate-500 dark:text-zinc-500">=</span>
-              <CurrencyFlag code={targetCurrency} size="sm" />
+              <CurrencyFlag code={activeTicker.code} size="sm" />
               <span className="text-[#007FA3] dark:text-[#22C3E6]">
-                {formatExchangeRate(sourceToTargetRate)} {targetCurrency}
+                {formatExchangeRate(activeTicker.ratePerUsd)} {activeTicker.code}
               </span>
-            </div>
+              {typeof activeTicker.pct === 'number' && (
+                <span
+                  className={
+                    activeTicker.pct >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }
+                >
+                  {activeTicker.pct >= 0 ? '+' : ''}
+                  {activeTicker.pct.toFixed(2)}%
+                </span>
+              )}
+            </button>
+            <span
+              data-testid="hot-updated-clock"
+              className="hidden font-mono-tabular text-[10px] text-slate-500 dark:text-zinc-400 sm:inline"
+            >
+              {formatHotClock(hotUpdatedAt)}
+            </span>
           </div>
         </div>
 

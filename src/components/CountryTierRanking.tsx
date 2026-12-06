@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { COUNTRY_COST_PROFILES } from '../data/countryCostData';
 import type { CurrencyCode, LivingStatus } from '../types/fx';
@@ -57,6 +57,7 @@ export function CountryTierRanking({
 }: CountryTierRankingProps) {
   const [sortMode, setSortMode] = useState<CountryTierSortMode>('usd_strength');
   const [selectedCode, setSelectedCode] = useState<CurrencyCode>('HKD');
+  const [query, setQuery] = useState<string>('');
 
   const computedList = useMemo(() => {
     const items = COUNTRY_COST_PROFILES.map((profile) =>
@@ -64,6 +65,20 @@ export function CountryTierRanking({
     );
     return sortCountryProfiles(items, sortMode);
   }, [usdRates, holdCurrency, sortMode]);
+
+  const rankedList = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return computedList
+      .map((item, idx) => ({ item, rank: idx + 1 }))
+      .filter(({ item }) => {
+        if (!q) return true;
+        return (
+          item.currencyCode.toLowerCase().includes(q) ||
+          item.countryName.toLowerCase().includes(q) ||
+          item.cityReference.toLowerCase().includes(q)
+        );
+      });
+  }, [computedList, query]);
 
   const selectedProfile: ComputedCountryProfile = useMemo(() => {
     return (
@@ -89,7 +104,9 @@ export function CountryTierRanking({
     >
       <div className="flex flex-col gap-2 border-b border-slate-900/12 dark:border-white/10 pb-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <span className="text-xs text-slate-600 dark:text-zinc-400">Kurs Dunia</span>
+          <span className="text-xs text-slate-600 dark:text-zinc-400">
+            Kurs Dunia · {COUNTRY_COST_PROFILES.length} Negara
+          </span>
           <h2
             id="tier-ranking-heading"
             className="mt-0.5 text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100 sm:text-xl"
@@ -98,38 +115,63 @@ export function CountryTierRanking({
           </h2>
         </div>
 
-        <div className="platinum-inset inline-flex rounded-lg p-1">
-          <button
-            type="button"
-            onClick={() => setSortMode('usd_strength')}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-              sortMode === 'usd_strength'
-                ? 'bg-slate-900/12 text-[#007FA3] dark:bg-white/10 dark:text-[#22C3E6]'
-                : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-            }`}
-          >
-            Kurs Terkuat
-          </button>
-          <button
-            type="button"
-            onClick={() => setSortMode('savings_headroom')}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-              sortMode === 'savings_headroom'
-                ? 'bg-slate-900/12 text-emerald-700 dark:bg-white/10 dark:text-emerald-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-            }`}
-          >
-            Paling Lega
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="platinum-inset flex items-center gap-1.5 rounded-lg px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" aria-hidden="true" />
+            <input
+              type="text"
+              data-testid="tier-search-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari negara / ZWL..."
+              aria-label="Cari negara di Tier"
+              className="w-36 bg-transparent text-xs text-slate-900 placeholder-slate-500 dark:text-zinc-100 dark:placeholder-zinc-500 focus:outline-none sm:w-44"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Hapus pencarian"
+                className="text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="platinum-inset inline-flex rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setSortMode('usd_strength')}
+              className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                sortMode === 'usd_strength'
+                  ? 'bg-slate-900/12 text-[#007FA3] dark:bg-white/10 dark:text-[#22C3E6]'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              Kurs Terkuat
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortMode('savings_headroom')}
+              className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                sortMode === 'savings_headroom'
+                  ? 'bg-slate-900/12 text-emerald-700 dark:bg-white/10 dark:text-emerald-400'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              Paling Lega
+            </button>
+          </div>
         </div>
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* Tier List Table */}
         <div className="xl:col-span-7">
-          <div className="platinum-inset overflow-x-auto rounded-lg">
+          <div className="platinum-inset max-h-[480px] overflow-auto rounded-lg">
             <table className="w-full border-collapse text-left text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-[#d7dde6] dark:bg-[#131720]">
                 <tr className="border-b border-slate-900/12 dark:border-white/10 text-[11px] text-slate-600 dark:text-zinc-400">
                   <th className="px-3 py-2 font-medium">Tier</th>
                   <th className="px-3 py-2 font-medium">Negara</th>
@@ -139,54 +181,65 @@ export function CountryTierRanking({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-900/10 dark:divide-white/5">
-                {computedList.map((item, idx) => {
-                  const isSelected = item.currencyCode === selectedProfile.currencyCode;
-                  const meta = getStatusMeta(item.status);
-                  return (
-                    <tr
-                      key={item.currencyCode}
-                      onClick={() => setSelectedCode(item.currencyCode)}
-                      data-testid={`country-row-${item.currencyCode}`}
-                      className={`cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-[#00ADD8]/15 text-slate-950 dark:bg-[#00ADD8]/12 dark:text-zinc-100'
-                          : 'text-slate-800 hover:bg-slate-900/5 dark:text-zinc-300 dark:hover:bg-white/5'
-                      }`}
+                {rankedList.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-3 py-6 text-center text-xs text-slate-500 dark:text-zinc-400"
                     >
-                      <td className="px-3 py-1.5 font-mono-tabular font-bold text-slate-500 dark:text-zinc-400">
-                        #{idx + 1}
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <div className="flex items-center gap-2.5">
-                          <CurrencyFlag code={item.currencyCode} size="sm" />
-                          <span className="font-mono-tabular font-bold text-slate-900 dark:text-zinc-100">
-                            {item.currencyCode}
+                      Tidak ada negara cocok untuk "{query}".
+                    </td>
+                  </tr>
+                ) : (
+                  rankedList.map(({ item, rank }) => {
+                    const isSelected = item.currencyCode === selectedProfile.currencyCode;
+                    const meta = getStatusMeta(item.status);
+                    return (
+                      <tr
+                        key={item.currencyCode}
+                        onClick={() => setSelectedCode(item.currencyCode)}
+                        data-testid={`country-row-${item.currencyCode}`}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#00ADD8]/15 text-slate-950 dark:bg-[#00ADD8]/12 dark:text-zinc-100'
+                            : 'text-slate-800 hover:bg-slate-900/5 dark:text-zinc-300 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <td className="px-3 py-1.5 font-mono-tabular font-bold text-slate-500 dark:text-zinc-400">
+                          #{rank}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <div className="flex items-center gap-2.5">
+                            <CurrencyFlag code={item.currencyCode} size="sm" />
+                            <span className="font-mono-tabular font-bold text-slate-900 dark:text-zinc-100">
+                              {item.currencyCode}
+                            </span>
+                            <span className="font-medium text-slate-800 dark:text-zinc-200">
+                              {item.countryName}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-mono-tabular text-slate-800 dark:text-zinc-200">
+                          ${formatExchangeRate(item.usdValuePerLocalUnit)}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-mono-tabular">
+                          <span
+                            className={
+                              item.rentPercent > 65
+                                ? 'font-semibold text-rose-700 dark:text-rose-400'
+                                : 'text-slate-700 dark:text-zinc-300'
+                            }
+                          >
+                            {item.rentPercent.toFixed(0)}%
                           </span>
-                          <span className="font-medium text-slate-800 dark:text-zinc-200">
-                            {item.countryName}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-1.5 text-right font-mono-tabular text-slate-800 dark:text-zinc-200">
-                        ${formatExchangeRate(item.usdValuePerLocalUnit)}
-                      </td>
-                      <td className="px-3 py-1.5 text-right font-mono-tabular">
-                        <span
-                          className={
-                            item.rentPercent > 65
-                              ? 'font-semibold text-rose-700 dark:text-rose-400'
-                              : 'text-slate-700 dark:text-zinc-300'
-                          }
-                        >
-                          {item.rentPercent.toFixed(0)}%
-                        </span>
-                      </td>
-                      <td className={`px-3 py-1.5 text-right font-semibold ${meta.textClass}`}>
-                        {meta.label}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td className={`px-3 py-1.5 text-right font-semibold ${meta.textClass}`}>
+                          {meta.label}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>

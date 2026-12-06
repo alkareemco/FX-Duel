@@ -8,6 +8,7 @@ import {
   type ComputedCountryProfile,
 } from '../utils/livingInfographic';
 import { CurrencyFlag } from './CurrencyFlag';
+import { CurrencySearchSelect } from './CurrencySearchSelect';
 
 interface LivingCostSpotlightPanelProps {
   usdRates: Record<string, number>;
@@ -68,6 +69,7 @@ export function LivingCostSpotlightPanel({
     selectedCode: CurrencyCode,
     onChangeCode: (c: CurrencyCode) => void,
     labelPrefix: string,
+    selectId: string,
   ) => {
     const st = getStatusDisplay(profile.status);
     const totalOutflow = profile.rentPercent + profile.needsPercent;
@@ -79,26 +81,13 @@ export function LivingCostSpotlightPanel({
     return (
       <div className="platinum-inset flex flex-col justify-between rounded-xl p-3.5 sm:p-4">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-              {labelPrefix}
-            </label>
-            <div className="flex items-center gap-2">
-              <CurrencyFlag code={selectedCode} size="sm" />
-              <select
-                value={selectedCode}
-                onChange={(e) => onChangeCode(e.target.value)}
-                aria-label={labelPrefix}
-                className="platinum-field rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:border-[#22C3E6] focus:outline-none"
-              >
-                {COUNTRY_COST_PROFILES.map((c) => (
-                  <option key={c.currencyCode} value={c.currencyCode}>
-                    {c.countryName} ({c.currencyCode})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <CurrencySearchSelect
+            id={selectId}
+            label={`${labelPrefix} (${COUNTRY_COST_PROFILES.length} Negara)`}
+            value={selectedCode}
+            onChange={onChangeCode}
+            usdRates={usdRates}
+          />
 
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -258,7 +247,9 @@ export function LivingCostSpotlightPanel({
       className="platinum-card rounded-xl p-4 sm:p-5"
     >
       <div className="border-b border-slate-900/12 dark:border-white/10 pb-3">
-        <span className="text-xs text-slate-600 dark:text-zinc-400">Biaya Hidup</span>
+        <span className="text-xs text-slate-600 dark:text-zinc-400">
+          Biaya Hidup · {COUNTRY_COST_PROFILES.length} Negara
+        </span>
         <h2
           id="living-spotlight-heading"
           className="mt-0.5 text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100"
@@ -268,8 +259,8 @@ export function LivingCostSpotlightPanel({
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {renderCard(leftProfile, countryA, setCountryA, 'Negara A')}
-        {renderCard(rightProfile, countryB, setCountryB, 'Negara B')}
+        {renderCard(leftProfile, countryA, setCountryA, 'Negara A', 'living-country-a')}
+        {renderCard(rightProfile, countryB, setCountryB, 'Negara B', 'living-country-b')}
       </div>
     </section>
   );

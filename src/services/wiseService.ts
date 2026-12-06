@@ -1,4 +1,8 @@
-import type { WiseMechanismResult, WisePayInGroup } from '../utils/wiseMechanism';
+import {
+  buildLocalWiseScheduleFallback,
+  type WiseMechanismResult,
+  type WisePayInGroup,
+} from '../utils/wiseMechanism';
 
 const clientWiseCache = new Map<
   string,
@@ -10,6 +14,7 @@ export async function fetchWiseMechanism(params: {
   sourceCurrency: string;
   targetCurrency: string;
   targetAmount: number;
+  approxSourcePerUsd: number;
   approxTargetPerUsd: number;
   payInGroup: WisePayInGroup;
   signal?: AbortSignal;
@@ -27,29 +32,66 @@ export async function fetchWiseMechanism(params: {
     return cached.data;
   }
 
-  const res = await fetch('/api/wise-mechanism', {
-    method: 'POST',
-    signal: params.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sourceCurrency: src,
-      targetCurrency: tgt,
-      targetAmount: safeAmt,
-      approxTargetPerUsd: params.approxTargetPerUsd,
-      payInGroup: params.payInGroup,
-    }),
+  try {
+    const res = await fetch('/api/wise-mechanism', {
+      method: 'POST',
+      signal: params.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceCurrency: src,
+        targetCurrency: tgt,
+        targetAmount: safeAmt,
+        approxTargetPerUsd: params.approxTargetPerUsd,
+        payInGroup: params.payInGroup,
+      }),
+    });
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const rawText = await res.text();
+    const trimmed = rawText.trimStart();
+
+    // Prevent SyntaxError: Unexpected token '<', "<!doctype "... when running static/preview Vite locally without Express proxy
+    if (
+      res.ok &&
+      !trimmed.startsWith('<') &&
+      trimmed.length > 0 &&
+      (contentType.includes('application/json') || trimmed.startsWith('{'))
+    ) {
+      const data = JSON.parse(rawText) as WiseMechanismResult;
+      if (data && typeof data === 'object' && 'supported' in data) {
+        if (data.supported) {
+          clientWiseCache.set(key, {
+            expiresAt: Date.now() + CLIENT_TTL_MS,
+            data,
+          });
+        }
+        return data;
+      }
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    if (params.signal?.aborted) {
+      throw err;
+    }
+    // Fall through cleanly to local Wise schedule engine
+  }
+
+  const fallback = buildLocalWiseScheduleFallback({
+    sourceCurrency: src,
+    targetCurrency: tgt,
+    targetAmount: safeAmt,
+    sourcePerUsd: params.approxSourcePerUsd,
+    targetPerUsd: params.approxTargetPerUsd,
+    payInGroup: params.payInGroup,
   });
 
-  if (!res.ok && res.status >= 500) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as WiseMechanismResult;
-  if (data.supported) {
+  if (fallback.supported) {
     clientWiseCache.set(key, {
-      expiresAt: Date.now() + CLIENT_TTL_MS,
-      data,
+      expiresAt: Date.now() + 15_000,
+      data: fallback,
     });
   }
-  return data;
+  return fallback;
 }

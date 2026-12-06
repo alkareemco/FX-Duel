@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildLocalWiseScheduleFallback,
   buildWiseAnchors,
   decomposeWiseQuotes,
   pickWisePaymentOption,
@@ -219,4 +220,45 @@ test('decomposeWiseQuotes marks card unavailable when activeQuote disables card 
   });
   assert.equal(cardRes.supported, false);
   assert.equal(cardRes.hasCardAlternative, false);
+});
+
+test('buildLocalWiseScheduleFallback computes realistic local schedules when /api/wise-mechanism is unavailable', () => {
+  const usdToChf = buildLocalWiseScheduleFallback({
+    sourceCurrency: 'USD',
+    targetCurrency: 'CHF',
+    targetAmount: 8000,
+    sourcePerUsd: 1,
+    targetPerUsd: 0.88,
+    payInGroup: 'bank',
+  });
+  assert.equal(usdToChf.supported, true);
+  assert.equal(usdToChf.source, 'fallback_estimate');
+  assert.ok(Math.abs(usdToChf.fixedFeeB - 7.9) <= 0.05);
+  assert.equal(usdToChf.convertSpreadPercent, 0.28);
+  assert.equal(usdToChf.hasCardAlternative, false);
+  assert.equal(usdToChf.volumeDiscountActive, false);
+
+  const hkdCardOk = buildLocalWiseScheduleFallback({
+    sourceCurrency: 'HKD',
+    targetCurrency: 'AUD',
+    targetAmount: 1000,
+    sourcePerUsd: 7.78,
+    targetPerUsd: 1.54,
+    payInGroup: 'card',
+  });
+  assert.equal(hkdCardOk.supported, true);
+  assert.equal(hkdCardOk.payInCode, 'CARD');
+  assert.equal(hkdCardOk.convertSpreadPercent, 4.12);
+
+  const largeBankVolume = buildLocalWiseScheduleFallback({
+    sourceCurrency: 'USD',
+    targetCurrency: 'CHF',
+    targetAmount: 40000,
+    sourcePerUsd: 1,
+    targetPerUsd: 0.88,
+    payInGroup: 'bank',
+  });
+  assert.equal(largeBankVolume.supported, true);
+  assert.equal(largeBankVolume.volumeDiscountActive, true);
+  assert.ok(largeBankVolume.convertSpreadPercent < 0.28);
 });
